@@ -1,0 +1,550 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Play, Film, Instagram, ArrowRight, Menu, X, Star, Disc, Zap, Mail, Pause, MousePointer2, Sparkles, Loader } from 'lucide-react';
+
+// --- VISUAL ASSETS & THEME ---
+
+const COLORS = {
+  bg: '#FDFBF7',       // "Archival Paper" - Warm White
+  paper: '#F3EFE0',    // "Manila Folder" - Darker Beige for sections
+  ink: '#1B2A49',      // "Sharpie Blue" - Deep Navy (Brand Text)
+  text: '#374151',     // "Typewriter" - Dark Grey
+  accent: '#D93025',   // "Rec Light" - Red
+  tape: '#E2D8B3',     // "Masking Tape" - Gold/Tan
+  line: '#CBD5E0',     // Guide lines
+};
+
+// Custom Hook for Scroll Parallax
+const useScrollPosition = () => {
+  const [scrollPosition, setScrollPosition] = useState(0);
+  useEffect(() => {
+    const updatePosition = () => setScrollPosition(window.pageYOffset);
+    window.addEventListener("scroll", updatePosition);
+    return () => window.removeEventListener("scroll", updatePosition);
+  }, []);
+  return scrollPosition;
+};
+
+// Handwritten Text Component (Simulating the 'Family' on the tape)
+const HandwrittenText = ({ text, className = "" }) => (
+  <span className={`font-cursive relative inline-block ${className}`} style={{ fontFamily: '"Permanent Marker", cursive' }}>
+    {text}
+    <svg className="absolute -bottom-2 left-0 w-full h-3 text-[#D93025] opacity-60" viewBox="0 0 100 10" preserveAspectRatio="none">
+      <path d="M0 5 Q 50 10 100 5" stroke="currentColor" strokeWidth="2" fill="none" />
+    </svg>
+  </span>
+);
+
+// --- GEMINI AI INTEGRATION ---
+const CaptionGenerator = () => {
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [caption, setCaption] = useState(null);
+  const [error, setError] = useState('');
+
+  const generateViralCaption = async () => {
+    // ---------------------------------------------------------
+    // 🔑 SETUP: Enter your Gemini API Key here to make it work
+    const apiKey = ""; 
+    // ---------------------------------------------------------
+
+    if (!apiKey) {
+      setError("Demo Mode: Add your Gemini API Key in the code to generate real captions!");
+      return;
+    }
+
+    setIsGenerating(true);
+    setError('');
+    
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ 
+              parts: [{ 
+                text: "Write a short, viral, nostalgic Instagram caption for a home video from 1998 showing a family beach trip in New Jersey. Use Gen Z humor mixed with deep sentimentality. Include 3 trending hashtags." 
+              }] 
+            }]
+          })
+        }
+      );
+
+      const data = await response.json();
+      if (data.error) throw new Error(data.error.message);
+      
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      setCaption(text);
+    } catch (e) {
+      setError("AI Error: " + e.message);
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  return (
+    <div className="bg-white p-6 border border-[#1B2A49]/10 rounded-sm shadow-sm relative overflow-hidden group">
+      <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-[#3182CE] to-[#D93025]"></div>
+      
+      <div className="flex items-center gap-2 mb-4">
+        <Sparkles className="w-5 h-5 text-[#3182CE]" />
+        <h4 className="font-serif font-bold text-[#1B2A49]">AI Caption Generator</h4>
+      </div>
+      
+      <p className="text-sm text-[#374151] mb-6 font-mono opacity-80">
+        Don't know what to post? Our "Nostalgia Engine" writes the caption for you.
+      </p>
+
+      {caption ? (
+        <div className="bg-[#F3EFE0] p-4 rounded-sm mb-4 relative animate-in fade-in slide-in-from-bottom-2">
+          <p className="font-serif italic text-lg text-[#1B2A49] leading-relaxed">"{caption}"</p>
+          <button 
+            onClick={() => { navigator.clipboard.writeText(caption); }}
+            className="absolute bottom-2 right-2 text-[10px] uppercase font-bold tracking-widest text-[#3182CE] hover:underline"
+          >
+            Copy
+          </button>
+        </div>
+      ) : (
+        <div className="bg-[#F3EFE0]/50 p-4 rounded-sm mb-4 min-h-[100px] flex items-center justify-center border border-dashed border-[#1B2A49]/10">
+          <span className="text-xs font-mono text-[#1B2A49]/40">AI OUTPUT WILL APPEAR HERE</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="text-[#D93025] text-xs font-bold mb-4 bg-red-50 p-2 rounded">
+          {error}
+        </div>
+      )}
+
+      <button 
+        onClick={generateViralCaption}
+        disabled={isGenerating}
+        className="w-full py-3 bg-[#1B2A49] text-white font-bold uppercase text-xs tracking-widest hover:bg-[#2C4576] transition-all flex items-center justify-center gap-2"
+      >
+        {isGenerating ? <Loader className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4 fill-white" />}
+        {isGenerating ? "Consulting the Archives..." : "Generate Viral Caption"}
+      </button>
+    </div>
+  );
+};
+
+// Interactive Before/After Slider
+const MemorySlider = () => {
+  const [sliderPosition, setSliderPosition] = useState(50);
+  const containerRef = useRef(null);
+
+  const handleDrag = (e) => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    
+    // Robustly handle both mouse and touch events
+    let clientX;
+    if (e.touches && e.touches.length > 0) {
+      clientX = e.touches[0].clientX;
+    } else {
+      clientX = e.clientX;
+    }
+
+    const pos = ((clientX - rect.left) / rect.width) * 100;
+    setSliderPosition(Math.min(100, Math.max(0, pos)));
+  };
+
+  return (
+    <div className="relative group p-2 bg-white shadow-xl rotate-1 transition-transform duration-500 hover:rotate-0">
+      {/* Tape Label Effect */}
+      <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#E2D8B3]/80 px-4 py-1 text-[10px] font-mono tracking-widest text-[#1B2A49] shadow-sm transform -rotate-1 z-20">
+        TAPE_04: SUMMER '98
+      </div>
+
+      <div 
+        className="relative w-full aspect-[9/16] md:aspect-video overflow-hidden cursor-ew-resize border border-[#1B2A49]/10"
+        ref={containerRef}
+        onMouseMove={(e) => e.buttons === 1 && handleDrag(e)}
+        onTouchMove={handleDrag}
+        onClick={handleDrag}
+      >
+        {/* "After" Image (Social Cut) */}
+        <div className="absolute inset-0 bg-cover bg-center filter saturate-125 contrast-110" 
+             style={{ backgroundImage: 'url("https://images.unsplash.com/photo-1516961642265-531546e84af2?q=80&w=1000&auto=format&fit=crop")' }}>
+          <div className="absolute top-4 right-4 bg-[#1B2A49] text-white text-[10px] font-bold px-3 py-1 uppercase tracking-widest z-10 shadow-lg">
+            Social Cut
+          </div>
+        </div>
+
+        {/* "Before" Image (Raw) */}
+        <div 
+          className="absolute inset-0 bg-cover bg-center filter grayscale opacity-90 sepia-[.4] contrast-75 brightness-90" 
+          style={{ 
+            width: `${sliderPosition}%`,
+            backgroundImage: 'url("https://images.unsplash.com/photo-1516961642265-531546e84af2?q=80&w=1000&auto=format&fit=crop")',
+            borderRight: '2px solid white' 
+          }}
+        >
+          <div className="absolute top-4 left-4 bg-white/80 text-[#1B2A49] text-[10px] font-bold px-3 py-1 uppercase tracking-widest backdrop-blur-sm shadow-sm border border-[#1B2A49]/10">
+            Raw Footage
+          </div>
+        </div>
+
+        {/* Slider Handle */}
+        <div 
+          className="absolute top-0 bottom-0 w-[2px] bg-white cursor-ew-resize z-20 flex items-center justify-center shadow-[0_0_15px_rgba(0,0,0,0.2)]"
+          style={{ left: `${sliderPosition}%` }}
+        >
+          <div className="w-8 h-8 bg-[#1B2A49] rounded-full flex items-center justify-center shadow-lg border-2 border-white transform -translate-x-[1px]">
+            <div className="flex gap-[2px]">
+              <div className="w-[1px] h-3 bg-white/50"></div>
+              <div className="w-[1px] h-3 bg-white/50"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const NavBar = () => {
+  const [isOpen, setIsOpen] = useState(false);
+  const scrollY = useScrollPosition();
+
+  return (
+    <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${scrollY > 20 ? 'bg-[#FDFBF7]/90 backdrop-blur-md py-4 border-b border-[#1B2A49]/5' : 'bg-transparent py-8'}`}>
+      <div className="max-w-7xl mx-auto px-6 flex justify-between items-center">
+        {/* Brand */}
+        <div className="flex items-center gap-3 group cursor-pointer">
+          {/* Logo Mark: VHS Tape Sticker */}
+          <div className="relative w-10 h-10 bg-[#E2D8B3] rounded-sm overflow-hidden border border-[#1B2A49]/20 shadow-md group-hover:rotate-3 transition-transform duration-300 flex items-center justify-center">
+            <div className="w-8 h-6 bg-[#1B2A49] rounded-[1px] opacity-10"></div>
+            <span className="absolute text-[6px] font-mono text-[#1B2A49] font-bold tracking-tighter top-1">VHS</span>
+          </div>
+          <div className="flex flex-col leading-none">
+            <span className="font-serif font-black text-lg tracking-tight text-[#1B2A49]">LOST FAMILY TAPES</span>
+            <span className="font-mono text-[8px] uppercase tracking-[0.3em] text-[#D93025]">Est. 2024</span>
+          </div>
+        </div>
+
+        {/* Desktop Nav */}
+        <div className="hidden md:flex items-center gap-8 font-mono text-xs tracking-[0.1em] text-[#1B2A49]/70 font-bold">
+          <a href="#process" className="hover:text-[#1B2A49] transition-colors relative group">
+            PROCESS
+            <span className="absolute -bottom-2 left-0 w-0 h-[1px] bg-[#1B2A49] transition-all group-hover:w-full"></span>
+          </a>
+          <a href="#pricing" className="hover:text-[#1B2A49] transition-colors relative group">
+            PRICING
+            <span className="absolute -bottom-2 left-0 w-0 h-[1px] bg-[#1B2A49] transition-all group-hover:w-full"></span>
+          </a>
+          <a href="#vision" className="hover:text-[#1B2A49] transition-colors relative group">
+            VISION
+            <span className="absolute -bottom-2 left-0 w-0 h-[1px] bg-[#1B2A49] transition-all group-hover:w-full"></span>
+          </a>
+          <button className="bg-[#1B2A49] hover:bg-[#2C4576] text-[#FDFBF7] px-6 py-2.5 font-bold tracking-widest uppercase transition-all shadow-lg hover:shadow-xl rounded-sm flex items-center gap-2 transform hover:-translate-y-0.5">
+            <div className="w-2 h-2 rounded-full bg-[#D93025] animate-pulse shadow-[0_0_8px_#D93025]"></div>
+            Digitize Now
+          </button>
+        </div>
+
+        {/* Mobile Menu Toggle */}
+        <button onClick={() => setIsOpen(!isOpen)} className="md:hidden text-[#1B2A49]">
+          {isOpen ? <X /> : <Menu />}
+        </button>
+      </div>
+
+      {/* Mobile Menu */}
+      {isOpen && (
+        <div className="absolute top-full left-0 w-full bg-[#FDFBF7] border-b border-[#1B2A49]/10 p-8 flex flex-col gap-6 font-serif text-xl text-center shadow-2xl h-screen">
+          <a href="#process" onClick={() => setIsOpen(false)} className="text-[#1B2A49]">Process</a>
+          <a href="#pricing" onClick={() => setIsOpen(false)} className="text-[#1B2A49]">Pricing</a>
+          <a href="#vision" onClick={() => setIsOpen(false)} className="text-[#1B2A49]">Vision</a>
+          <a href="#contact" onClick={() => setIsOpen(false)} className="text-[#D93025] font-bold mt-4">Start Recording</a>
+        </div>
+      )}
+    </nav>
+  );
+};
+
+const Hero = () => {
+  const scrollY = useScrollPosition();
+
+  return (
+    <header className="relative min-h-screen flex items-center justify-center overflow-hidden bg-[#FDFBF7]">
+      {/* Background Texture - Paper Grain */}
+      <div className="absolute inset-0 opacity-40 pointer-events-none mix-blend-multiply" 
+           style={{ backgroundImage: `url("https://www.transparenttextures.com/patterns/cream-paper.png")` }}>
+      </div>
+
+      {/* Cinematic Grain Overlay (Subtle) */}
+      <div className="absolute inset-0 opacity-[0.03] pointer-events-none z-10">
+        <svg className='w-full h-full'><filter id='noise'><feTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(#noise)'/></svg>
+      </div>
+
+      {/* Main Content */}
+      <div className="relative z-20 max-w-6xl mx-auto px-6 text-center">
+        
+        {/* The Badge */}
+        <div className="mb-12 inline-flex items-center gap-3 px-5 py-2 border border-[#1B2A49]/10 bg-white rounded-full shadow-sm">
+          <Star className="w-3 h-3 text-[#D93025] fill-[#D93025]" />
+          <span className="text-[#1B2A49] font-mono text-xs uppercase tracking-[0.2em] font-bold">The Nostalgia Engine™</span>
+        </div>
+
+        {/* The Title - A24 Style Typography */}
+        <h1 className="relative text-6xl md:text-8xl lg:text-9xl font-serif font-black leading-[0.85] tracking-tighter text-[#1B2A49] mb-12">
+          <span className="block">LOST</span>
+          
+          {/* Hand-written 'Family' Injection */}
+          <span className="block my-2 md:my-4 transform -rotate-2 scale-110 z-10 relative">
+            <span className="font-cursive text-[#3182CE] drop-shadow-sm" style={{ fontFamily: 'Brush Script MT, cursive' }}>Family</span>
+          </span>
+          
+          <span className="block text-transparent bg-clip-text bg-gradient-to-b from-[#1B2A49] to-[#1B2A49]/70">TAPES</span>
+        </h1>
+
+        <p className="text-xl md:text-2xl font-serif italic text-[#374151] max-w-2xl mx-auto mb-12 leading-relaxed opacity-80">
+          "We don't just digitize. We turn your history into <span className="border-b-2 border-[#D93025]/30">viral stories</span>."
+        </p>
+
+        <div className="flex flex-col md:flex-row gap-6 justify-center items-center">
+          <button className="group relative px-10 py-5 bg-[#1B2A49] text-[#FDFBF7] font-bold uppercase tracking-widest shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-300 rounded-sm overflow-hidden">
+            <div className="absolute top-0 left-0 w-full h-1 bg-[#D93025] transform -translate-x-full group-hover:translate-x-0 transition-transform duration-300"></div>
+            <span className="flex items-center gap-3 relative z-10">
+              <Play className="w-4 h-4 fill-white" />
+              Start Your Archive
+            </span>
+          </button>
+          
+          <a href="https://instagram.com" className="flex items-center gap-3 text-[#1B2A49] hover:text-[#3182CE] transition-colors font-mono text-sm tracking-widest font-bold group">
+            <Instagram className="w-5 h-5" />
+            <span className="border-b border-transparent group-hover:border-[#3182CE] transition-all">WATCH THE ARCHIVE (2.0K)</span>
+          </a>
+        </div>
+      </div>
+
+      {/* Scroll Indicator */}
+      <div className="absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-3 opacity-40 mix-blend-multiply">
+        <span className="font-mono text-[10px] tracking-widest text-[#1B2A49] uppercase">Scroll to Play</span>
+        <div className="w-[1px] h-16 bg-[#1B2A49]"></div>
+      </div>
+    </header>
+  );
+};
+
+const FeatureSection = () => {
+  return (
+    <section id="process" className="py-32 bg-[#F3EFE0] relative border-t border-[#1B2A49]/5 overflow-hidden">
+      {/* Background Decor */}
+      <div className="absolute -left-20 top-40 w-64 h-64 bg-[#E2D8B3] rounded-full mix-blend-multiply filter blur-3xl opacity-30"></div>
+
+      <div className="max-w-7xl mx-auto px-6 grid lg:grid-cols-2 gap-24 items-center relative z-10">
+        
+        {/* Content Side */}
+        <div className="order-2 lg:order-1">
+          <div className="flex items-center gap-4 mb-8">
+            <div className="h-[2px] w-12 bg-[#D93025]"></div>
+            <span className="font-mono text-[#1B2A49] tracking-widest uppercase text-sm font-bold">The Problem</span>
+          </div>
+          
+          <h2 className="text-5xl md:text-6xl font-serif font-black text-[#1B2A49] mb-8 leading-[0.9]">
+            Memories die in <br/>
+            <span className="italic text-[#374151]/60 font-medium">the dark.</span>
+          </h2>
+          
+          <div className="space-y-8 text-lg text-[#374151] font-serif leading-relaxed">
+            <p>
+              The industry standard is <strong className="text-[#1B2A49] bg-[#E2D8B3]/30 px-1">"Bulk Digitization."</strong> Big factories ship you a USB drive with 50 hours of raw footage. It sits in a folder, unseen, unshared, and eventually forgotten.
+            </p>
+            <p className="font-medium">
+              We act as a studio, not a factory. We watch the tapes so you don't have to.
+            </p>
+          </div>
+
+          {/* AI Feature Injection */}
+          <div className="mt-12 mb-8">
+            <CaptionGenerator />
+          </div>
+
+          <div className="grid grid-cols-2 gap-8 border-t border-[#1B2A49]/10 pt-8">
+            <div>
+              <div className="w-8 h-8 rounded-full bg-[#1B2A49] text-white flex items-center justify-center mb-4">
+                <Film className="w-4 h-4" />
+              </div>
+              <h4 className="text-[#1B2A49] font-bold uppercase tracking-wider text-sm mb-2">Curated</h4>
+              <p className="text-sm text-[#374151]">We find the emotional needles in the haystack.</p>
+            </div>
+            <div>
+              <div className="w-8 h-8 rounded-full bg-[#D93025] text-white flex items-center justify-center mb-4">
+                <Zap className="w-4 h-4" />
+              </div>
+              <h4 className="text-[#1B2A49] font-bold uppercase tracking-wider text-sm mb-2">Formatted</h4>
+              <p className="text-sm text-[#374151]">Vertical 9:16 edits ready for the feed.</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Visual Side - Interactive Slider */}
+        <div className="order-1 lg:order-2">
+           <MemorySlider />
+           <div className="text-center mt-6 font-mono text-[10px] uppercase tracking-widest text-[#1B2A49]/50">
+             Drag slider to compare raw vs. restored
+           </div>
+        </div>
+
+      </div>
+    </section>
+  );
+};
+
+const ProcessSteps = () => {
+  const steps = [
+    { title: "Ship", icon: <Mail className="w-6 h-6" />, desc: "We send you a crush-proof kit. You fill it with tapes." },
+    { title: "Digitize", icon: <Disc className="w-6 h-6" />, desc: "Pro-grade capture. We treat every tape like a rare artifact." },
+    { title: "Curate", icon: <Film className="w-6 h-6" />, desc: "Our editors find the gems. We cut the fluff and enhance." },
+    { title: "Viral", icon: <Star className="w-6 h-6" />, desc: "You get a cloud link. Download. Share. Cry happy tears." },
+  ];
+
+  return (
+    <section className="py-32 bg-[#FDFBF7] border-t border-[#1B2A49]/5">
+      <div className="max-w-7xl mx-auto px-6">
+        <div className="text-center mb-24">
+          <span className="font-mono text-[#D93025] tracking-widest uppercase text-xs font-bold mb-4 block">The Workflow</span>
+          <h2 className="text-4xl md:text-5xl font-serif font-black text-[#1B2A49]">The Viral Loop</h2>
+        </div>
+
+        <div className="grid md:grid-cols-4 gap-8">
+          {steps.map((step, i) => (
+            <div key={i} className="group relative bg-white p-8 border border-[#1B2A49]/5 shadow-sm hover:shadow-xl hover:-translate-y-2 transition-all duration-300 rounded-sm">
+              <div className="absolute top-4 right-6 font-serif text-6xl text-[#E2D8B3] opacity-50 group-hover:opacity-100 transition-opacity">
+                0{i + 1}
+              </div>
+              <div className="w-12 h-12 bg-[#F3EFE0] text-[#1B2A49] rounded-full flex items-center justify-center mb-6 group-hover:bg-[#1B2A49] group-hover:text-white transition-colors duration-300">
+                {step.icon}
+              </div>
+              <h3 className="text-xl font-bold text-[#1B2A49] mb-3 tracking-tight font-serif">{step.title}</h3>
+              <p className="text-[#374151] text-sm leading-relaxed">{step.desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+};
+
+const Pricing = () => {
+  return (
+    <section id="pricing" className="py-32 bg-[#F3EFE0] relative">
+      {/* Texture */}
+      <div className="absolute inset-0 opacity-30 mix-blend-multiply" style={{ backgroundImage: `url("https://www.transparenttextures.com/patterns/cardboard-flat.png")` }}></div>
+
+      <div className="max-w-7xl mx-auto px-6 relative z-10">
+        <div className="flex flex-col md:flex-row justify-between items-end mb-16 gap-6">
+          <div>
+            <span className="font-mono text-[#1B2A49]/60 tracking-widest uppercase text-sm mb-2 block">Service Menu</span>
+            <h2 className="text-4xl md:text-5xl font-serif font-black text-[#1B2A49]">Simple Pricing.</h2>
+          </div>
+          <p className="text-[#374151] max-w-sm text-right font-serif italic">
+            No hidden costs. No per-minute charges.<br/>Just pure nostalgia.
+          </p>
+        </div>
+
+        <div className="grid lg:grid-cols-3 gap-8">
+          {/* Card 1 */}
+          <div className="bg-[#FDFBF7] p-8 border border-[#1B2A49]/10 shadow-sm hover:border-[#1B2A49]/30 transition-all group">
+            <h3 className="text-2xl font-serif font-bold text-[#1B2A49] mb-2">The Archive</h3>
+            <div className="text-4xl font-bold text-[#374151] mb-6 font-mono tracking-tighter">$25<span className="text-sm text-[#374151]/60 font-sans font-normal ml-2">/ tape</span></div>
+            <p className="text-[#374151] text-sm mb-8 min-h-[40px] opacity-80">Perfect for preservation. Safe, secure, high-res digitization.</p>
+            <ul className="space-y-4 mb-8 text-sm text-[#1B2A49]">
+              <li className="flex items-center gap-3"><div className="w-1.5 h-1.5 bg-[#CBD5E0] rounded-full"></div>Pro Digitization</li>
+              <li className="flex items-center gap-3"><div className="w-1.5 h-1.5 bg-[#CBD5E0] rounded-full"></div>Cloud Link</li>
+              <li className="flex items-center gap-3"><div className="w-1.5 h-1.5 bg-[#CBD5E0] rounded-full"></div>Safe Tape Return</li>
+            </ul>
+            <button className="w-full py-4 border-2 border-[#1B2A49]/10 text-[#1B2A49] font-bold uppercase text-xs tracking-widest hover:bg-[#1B2A49] hover:text-white transition-all">Select</button>
+          </div>
+
+          {/* Card 2 - Featured */}
+          <div className="bg-white p-8 border-2 border-[#1B2A49] shadow-2xl relative transform lg:-translate-y-4 z-10">
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[#D93025] text-white font-mono text-[10px] uppercase tracking-widest px-4 py-1 shadow-md font-bold">Most Popular</div>
+            
+            <h3 className="text-3xl font-serif font-black text-[#1B2A49] mb-2">The Social Cut</h3>
+            <div className="text-5xl font-bold text-[#3182CE] mb-6 font-mono tracking-tighter">$199<span className="text-sm text-[#374151]/60 font-sans font-normal ml-2">/ project</span></div>
+            <p className="text-[#374151] text-sm mb-8 min-h-[40px]">Our signature product. We turn your tapes into 4 viral-ready reels.</p>
+            <ul className="space-y-4 mb-8 text-sm text-[#1B2A49] font-medium">
+              <li className="flex items-center gap-3"><Star className="w-4 h-4 text-[#D93025] fill-[#D93025]" />Digitization Included (2 Tapes)</li>
+              <li className="flex items-center gap-3"><Star className="w-4 h-4 text-[#D93025] fill-[#D93025]" />4 Vertical Viral Reels (9:16)</li>
+              <li className="flex items-center gap-3"><Star className="w-4 h-4 text-[#D93025] fill-[#D93025]" />Color Grading & Audio Mix</li>
+              <li className="flex items-center gap-3"><Star className="w-4 h-4 text-[#D93025] fill-[#D93025]" />2 Week Turnaround</li>
+            </ul>
+            <button className="w-full py-4 bg-[#1B2A49] text-white font-bold uppercase text-xs tracking-widest hover:bg-[#2C4576] transition-all shadow-lg">Start Project</button>
+          </div>
+
+          {/* Card 3 */}
+          <div className="bg-[#FDFBF7] p-8 border border-[#1B2A49]/10 shadow-sm hover:border-[#1B2A49]/30 transition-all group">
+            <h3 className="text-2xl font-serif font-bold text-[#1B2A49] mb-2">Documentary</h3>
+            <div className="text-4xl font-bold text-[#374151] mb-6 font-mono tracking-tighter">$750+<span className="text-sm text-[#374151]/60 font-sans font-normal ml-2">/ film</span></div>
+            <p className="text-[#374151] text-sm mb-8 min-h-[40px] opacity-80">A true cinematic experience. Full narrative editing for special occasions.</p>
+            <ul className="space-y-4 mb-8 text-sm text-[#1B2A49]">
+              <li className="flex items-center gap-3"><div className="w-1.5 h-1.5 bg-[#E2D8B3] rounded-full"></div>Up to 10 Tapes</li>
+              <li className="flex items-center gap-3"><div className="w-1.5 h-1.5 bg-[#E2D8B3] rounded-full"></div>Narrative Story Arc</li>
+              <li className="flex items-center gap-3"><div className="w-1.5 h-1.5 bg-[#E2D8B3] rounded-full"></div>Custom Scoring</li>
+            </ul>
+            <button className="w-full py-4 border-2 border-[#1B2A49]/10 text-[#1B2A49] font-bold uppercase text-xs tracking-widest hover:bg-[#1B2A49] hover:text-white transition-all">Contact Us</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
+
+const Footer = () => {
+  return (
+    <footer className="bg-[#1B2A49] py-20 text-[#FDFBF7] relative overflow-hidden">
+      <div className="max-w-7xl mx-auto px-6 relative z-10 flex flex-col items-center text-center">
+        
+        {/* Logo Icon */}
+        <div className="w-16 h-16 bg-[#FDFBF7] rounded-sm flex items-center justify-center mb-8 rotate-3 shadow-[0_0_20px_rgba(255,255,255,0.1)]">
+           <Film className="w-8 h-8 text-[#1B2A49]" />
+        </div>
+        
+        <h2 className="text-4xl font-serif font-black text-[#FDFBF7] mb-4 tracking-tight">LOST FAMILY TAPES</h2>
+        <p className="font-mono text-xs tracking-[0.3em] uppercase mb-12 text-[#E2D8B3] opacity-80">The Nostalgia Engine • EST 2024</p>
+        
+        <div className="flex gap-8 mb-12">
+          <a href="#" className="hover:text-[#3182CE] transition-colors p-2 bg-white/5 rounded-full"><Instagram className="w-5 h-5" /></a>
+          <a href="#" className="hover:text-[#3182CE] transition-colors p-2 bg-white/5 rounded-full"><Mail className="w-5 h-5" /></a>
+        </div>
+
+        <div className="flex flex-col md:flex-row gap-8 text-xs font-mono uppercase tracking-wider opacity-40">
+          <a href="#" className="hover:text-white">Privacy Protocol</a>
+          <span>//</span>
+          <a href="#" className="hover:text-white">Terms of Service</a>
+          <span>//</span>
+          <span>NJ / NY Studio</span>
+        </div>
+        
+        <div className="mt-20 text-[10px] opacity-20 font-mono">
+          © ALL RIGHTS RESERVED. <span className="animate-pulse">_</span>
+        </div>
+      </div>
+    </footer>
+  );
+};
+
+const App = () => {
+  return (
+    <div className="min-h-screen bg-[#FDFBF7] text-[#1B2A49] font-sans selection:bg-[#1B2A49] selection:text-[#FDFBF7] overflow-x-hidden">
+      {/* Import Fonts */}
+      <style dangerouslySetInnerHTML={{__html: `
+        @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Permanent+Marker&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+        .font-serif { font-family: 'DM Serif Display', serif; }
+        .font-mono { font-family: 'Space Mono', monospace; }
+        .font-cursive { font-family: 'Permanent Marker', cursive; }
+      `}} />
+      
+      <NavBar />
+      <Hero />
+      <FeatureSection />
+      <ProcessSteps />
+      <Pricing />
+      <Footer />
+    </div>
+  );
+};
+
+export default App;
